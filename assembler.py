@@ -41,6 +41,7 @@ syntax:
     wait 80                         do nothing for 80 ms
     mov &2, "h"                     a character is its number
     mov &2, max_x-1                 constants fold before a word is written
+    add &4, -3                      a negative number, carried by the sgn tag
 
 shapes:
     none        imo op fin
@@ -52,6 +53,7 @@ shapes:
     dest_src    imo op [ptr] [mem] [drg|dme] reg D imm S fin
     block_write imo op [ptr] reg D imm N buf W... fin
     sleep       imo op tsl T fin
+    (sgn)       sgn in front of the flags means the immediate is negative
     syscall     sys ID fin
 """
 import os
@@ -935,10 +937,13 @@ class Assembler:
             return None
         given = self.split_operands(rest)
         operands = [self.operand(piece, line) for piece in given]
-        for item in operands:
+        at = self.target_slot(shape)
+        for where, item in enumerate(operands):
             if item["kind"] == "name":
                 self.resolve(item, line, index, shape)
-            if item["kind"] == "relative":
+            if item["kind"] != "relative":
+                continue
+            if where == at:
                 # +2 means two instructions on from this one
                 target = index + item["relative"] * item["value"]
                 if target < 0:
@@ -947,6 +952,12 @@ class Assembler:
                     target = 0
                 item["kind"] = "immediate"
                 item["value"] = target
+                continue
+            # not a target: a signed number, which the sgn tag carries
+            if item["relative"] < 0:
+                item["kind"] = "signed"
+            else:
+                item["kind"] = "immediate"
 
         if shape == "none":
             return self.row_none(number, operands, line)
@@ -968,6 +979,16 @@ class Assembler:
             return self.row_sleep(number, operands, line)
         self.error(line, f"the shape {shape} is not written yet")
         return None
+
+    def target_slot(self, shape: str):
+        """which operand of a shape is a jump target, or -1"""
+        if shape in ("target", "address"):
+            return 0
+        if shape == "reg_target":
+            return 1
+        if shape == "conditional":
+            return 2
+        return -1
 
     def resolve(self, item: dict, line: int, index: int, shape: str):
         """a bare name is a label, a constant, or nothing"""
@@ -1000,8 +1021,20 @@ class Assembler:
             self.error(line, f"{where} cannot be a {item['kind']}")
             return False
         if item["kind"] in ("register", "pointer") and item["value"] is not None:
-            if item["value"] >= len(self.cpu.register.register_opcodes):
-                self.warn(line, f"register {item['value']} is outside this machine")
+            # the register file is not always 0..n: ask it whether the number
+            # is in there, a count would miss a gap
+            if self.cpu.byte.bitstring(item["value"]) \
+                    not in self.cpu.register.register_opcodes:
+                self.warn(line, f"register {item['value']} is not in this "
+                                f"machine's register file")
+        if item["kind"] == "signed" and item["value"] is not None:
+            top = 1 << (self.cpu.byte.BITLENGTH - 1)
+            if item["value"] > top:
+                self.error(line, f"-{item['value']} is too small for "
+                                 f"{self.cpu.byte.BITLENGTH} bit, the lowest "
+                                 f"is -{top}")
+                return False
+            return True
         if item["value"] is not None and isinstance(item["value"], int):
             if not self.fits(item["value"]):
                 self.error(line, f"{item['value']} does not fit in "
@@ -1045,7 +1078,8 @@ class Assembler:
         left, right, target = operands
         if not self.check(left, ["register", "memory", "pointer"], line, "the left side"):
             return None
-        if not self.check(right, ["register", "memory", "pointer", "immediate"],
+        if not self.check(right, ["register", "memory", "pointer",
+                                  "immediate", "signed"],
                           line, "the right side"):
             return None
         row = [self.tag("imo"), self.word(number)]
@@ -1062,7 +1096,8 @@ class Assembler:
         dest, src = operands
         if not self.check(dest, ["register", "memory", "pointer"], line, "the destination"):
             return None
-        if not self.check(src, ["register", "memory", "pointer", "immediate"],
+        if not self.check(src, ["register", "memory", "pointer",
+                                "immediate", "signed"],
                           line, "the source"):
             return None
         row = [self.tag("imo"), self.word(number)]
@@ -1087,7 +1122,8 @@ class Assembler:
         if not self.count(operands, 1, line, "this opcode"):
             return None
         value = operands[0]
-        if not self.check(value, ["register", "memory", "pointer", "immediate"],
+        if not self.check(value, ["register", "memory", "pointer",
+                                  "immediate", "signed"],
                           line, "the value"):
             return None
         row = [self.tag("imo"), self.word(number)]
@@ -1153,8 +1189,10 @@ class Assembler:
         return self.row_syscall(value)
 
     def flags(self, dest, src):
-        """the tags that say which side touches memory"""
+        """the tags that say which side touches memory, and sgn"""
         row = []
+        if src is not None and src["kind"] == "signed":
+            row.append(self.tag("sgn"))
         pointer = False
         if dest is not None and dest["kind"] == "pointer":
             pointer = True

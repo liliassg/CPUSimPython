@@ -1,6 +1,22 @@
-from programming.cc.lexer import tokens
+tokens = {
+    "lcbrace":"{",
+    "rcbrace": "}",
+    "statement_end": ";",
+    "lbrace": "(",
+    "rbrace": ")",
+    "seperator": ",",
+    "return": "return",
+    "assign": "=",
+    "add": "+",
+    "sub": "-",
+    "div": "/",
+    "mul": "*",
+    "sector": "::",
+    "include": "include",
+    "string": "\"",
+}
 
 class Parser:
 
     def __init__(self):
-        pass
+        self.tokens = tokens
