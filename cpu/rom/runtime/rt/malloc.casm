@@ -1,12 +1,29 @@
+;;
+    CASM MLC Builtin File     @2026     Lilias Hatterscheidt
+    ########################################################
+    Offical Malloc Builtin Tool
+    ?> Better Memory allocations, Malloc takes over the task to
+    ?> manage memory in ram
+
+    Reserved Registers
+        46 as length (save-register)
+        47 as pointer (save-register)
+        48 as error_register (save-register) [by std.casm]
+
+    Reserved Memory
+        1000-1199 (by std.casm)   10000-19999 (9999 Bytes total)
+;;
 .arch 32
+.extern "std" ; used for errors and co.
 .data [
-malloc_data: 1500,
-malloc_start: 2000,
-malloc_ptr: 47,
-malloc_len: 46
+malloc_data: 10000,   ; ram
+malloc_start: 10300,  ; ram
+malloc_ptr: 47,      ; reg
+malloc_len: 46       ; reg
 ]
 _start:
     mov &malloc_len, 1
+    ret
 
 _malloc:
 ;; allocate memory with the malloc tool
@@ -71,7 +88,7 @@ _malloc_buffer_get:
     jmp _malloc_buffer_get_recr
 
 _malloc_report_error:
-    mov &48, 1
+    mov &std_error_r, 3
     ret
 
 

@@ -1,23 +1,35 @@
+;;
+    CASM GPU Builtin File     @2026     Lilias Hatterscheidt
+    ########################################################
+    GPU Offical API Surface
+
+    Reserved Register (Save-Register)
+        - 45 as Pointer
+    Reserved Memory
+        1200-1999 (799 Bytes total)
+
+    Example:
+    .arch 32
+    .extern "builtins/gpu"
+    _start:
+        mov &15, 30
+        mov &16, 15
+        call _gpu_create_framebuffer
+        hlt
+;;
 .arch 32
 .data [
-gpu_data: 5000,
-pixelx: 15,
-pixely: 16,
-color: 17,
-text: 18,
-ram_parameters: gpu_data+255,
-max_x: 99,
-max_y: 31,
-ptr_reg: 47
+gpu_data: 3000,               ; ram
+pixelx: 15,                   ; reg
+pixely: 16,                   ; reg
+color: 17,                    ; reg
+text: 18,                     ; reg
+ram_parameters: gpu_data+255, ; ram
+ptr_reg: 45                   ; reg
 ]
 
-_start:
-    ; init a 100x100 Frame buffer
-    mov %gpu_data+0, max_x ; save height in ram for later checks
-    mov %gpu_data+1, max_y ; save width in ram for later checks
-    mov &pixelx, %gpu_data+0
-    mov &pixely, %gpu_data+1
-    syscall gpuint ; tell the gpu to create a 100x100 framebuffer
+_gpu_create_framebuffer:
+    syscall gpuint ; tell the gpu to create a &15 x &16 framebuffer
     ret
 
 _draw:
@@ -31,7 +43,7 @@ _display:
     ret
 
 _draw_line_x:
-;; **&23**: line length - **&24**: start x - **&25**: start y - **&27** col;;
+;; **&23**: line length - **&24**: start x - **&25**: start y - **&27** col ;;
     ; init ;
     mov %ram_parameters+1, 0 ; how many pixels where drawn
     mov &pixely, &25             ; y dont change, write it into &25
@@ -49,6 +61,7 @@ _draw_line_x:
 
 _write_text_x:
 ;; **&23** text length - **&24** text pointer - **&25** start x - **&26** styrt y ;;
+
     ; init ;
     mov %ram_parameters+1, 0 ; read counter
     mov &ptr_reg, &24 ; point to the start of the text buf

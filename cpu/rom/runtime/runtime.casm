@@ -1,0 +1,116 @@
+;;
+    CASM RUNTIME FILE v0.1      -lilias hatterscheidt 2026
+    ==============================================
+    Free RAM to use for Runtime Code:
+        0-999,  2000-9999,  +20000     |   0-999: you,   1000-1199: std,   1200-1999: gpu,   2000-9999: you,   10000-19999: malloc
+    Reserved Registers (do not use):
+        43: len (malloc) 44: cap_error (rt), 45: ptr (gpu), 46 len (malloc), 47 ptr (malloc), 48: error_register (std)
+    Adding own Functions:
+        Either you load your functions in via .extern "your-file-here"
+        Or you directly define function labels here
+        -> Then you call those in _r_loop after following comment: 'additional runtime code here (executed every loop)' for loop based re-call
+        -> or call your functions in _start after following comment: 'additional runtime code here (onetime-execute)'
+    ==============================================
+;;
+.arch 32
+.extern "rt/gpu.casm"
+.extern "rt/malloc.casm"
+.extern "rt/std.casm"
+.data [
+cap_register: 44,    ; reg
+runtime_cap: 200,      ; constant     0 if no cap
+display_width: 100,  ; constant
+display_height: 30, ; constant
+]
+.buf runtime_header_ "CASM RUNTIME v0.1"
+.buf author_name_ "made by Lilias Hatterscheidt"
+
+; ======== ENTRY ========
+
+_start:
+    ; create GPU framebuffer using gpu.casm
+    mov &15, display_width
+    mov &16, display_height
+    call _gpu_create_framebuffer
+
+    ; drawing Runtime Static Frames
+    call _r_draw_header
+    call _r_draw_bottom
+
+    ; Display Runtime Static Frames on GPU
+    call _display
+
+   ; additional runtime code here (onetime-execute)
+    call _r_test_sandbox
+
+    ; run the loop
+    jmp _r_loop
+
+; ======== LOOP ========
+_r_loop:
+    call _interrupt_on_error
+
+    ; additional runtime code here (executed every loop)
+
+    inc &cap_register
+    jne &cap_register, runtime_cap, +3
+    mov &15, 7
+    call _end
+    jmp _r_loop
+
+; ======== RUNTIME LIB ========
+
+_r_draw_header:
+    mov &24, 0 ; line start pos x
+    mov &25, 0 ; line start pos y
+    mov &23, display_width ; draw line 100 pixel long in x axis
+    call _draw_line_x
+    mov &25, 0
+    mov &26, 1
+    mov &23, runtime_header__len
+    mov &24, runtime_header_
+    call _write_text_x
+    mov &25, 5
+    mov &26, 2
+    mov &23, author_name__len
+    mov &24, author_name_
+    call _write_text_x
+    ret
+_r_draw_bottom:
+    mov &24, 0 ; line start pos x
+    mov &25, display_height-1 ; line start pos y, the last row is max_y-1
+    mov &23, display_width ; draw line 100 pixel long in x axis
+    call _draw_line_x
+    ret
+_r_error:
+    mov &std_error_r, 1
+    ret
+
+; ======== HELPERS ========
+
+_interrupt_on_error:
+    je &std_error_r, 0, +3 ; no error, so skip over the ending
+    mov &15, &std_error_r
+    call _end
+    ret
+
+
+; ======== RUNTIME ADDITIONAL CODE ========
+
+_r_test_sandbox:
+    buf %0, "Test words"
+    mov &15, 10
+    mov &16, 0
+    call _malloc_buffer ; 15=len, 16=pointer
+    mov &20, &19 ; save last index
+    mov &15, &19
+    syscall pti
+    mov &15, &20 ; move last index
+    mov &16, 10  ; move len
+    mov &17, 5   ; move index
+    call _malloc_buffer_get ; 15=last_index, 16=len, 17=index
+    mov &15, &19
+    syscall pti
+    call _push
+    call _pop
+    ret

@@ -405,11 +405,6 @@ class CPU:
         self.EXECUTE_MODE = False
         self.instruction.reg.reset()
 
-       ### # when jmp happend. read cpu signal for jmp_back
-       ### if self.JMP_BACK_ON is not None:
-       ###     if self.JMP_BACK_ON == self.sram.instruction_pointer:
-       ###         self.sram.instruction_pointer = self.stack.return_address
-       ###         self.JMP_BACK_ON = None
         instruction: list[str] = self.sram.get()
         if not instruction or instruction is None:
             self.FETCH_ERROR = True

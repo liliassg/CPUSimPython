@@ -1,0 +1,123 @@
+;;
+    CASM STD Builtin File     @2026     Lilias Hatterscheidt
+    ########################################################
+    STD Offical API Surface
+    ?> This File is the STD Builtin. it offers default tools for CASM programming such as
+    ?> labels for general purpose usage
+
+    Reserved Ram:
+        1000-1199 (199 Bytes total)
+
+    Reserved Register:
+        43 used a length (save-register)
+
+    Dependencys:
+        gpu (799 Bytes)
+
+    Total Size:
+        998 Bytes
+;;
+.arch 32
+.extern "gpu.casm"
+.data [
+    std_caller_save: 1000,         ; ram
+    std_caller_save_begin: 23+30,  ; constant      (_fault__text_buf=23Byte) + 30 Byte Offset
+    std_caller_len: 43,            ; reg
+
+    std_error_r: 48,              ; ERROR REGISTER
+    ; std error messages
+    errcode_UNKOWN: 1,            ; unkown error exception
+    errcode_INTERRUPT: 2,         ; cpu was interrupted by code
+    errcode_MEMORY_OVERFLOW: 3,   ; memory was written in a not allowed segment
+    errcode_REGISTER_OVERFLOW: 4, ; register was written in a not allowed segment
+    errcode_CLOBBER_FAULT: 5,     ; register or memory was clobbered unauthorized
+    errcode_UNEXPECTED_RANGE: 6,  ; a value or loop doesnt match expected range
+    errcode_SEGMENT_OVERFLOW: 7,  ; an asigned memory segment was exceeded
+    errcode_UNSPECIFIED: 8,       ; general purpose error code for no specification
+]
+.buf _fault__text_buf "CPU occured exception: " ?std_caller_save
+
+_start:
+    mov &std_caller_len, std_caller_save_begin
+    ret
+
+_fault:
+;; &15 flag if gpu. if &15==1, &16=x, &17=y ;;
+    je &15, 0, +13 ; no gpu wanted, so go straight to the exit
+    call _determine_error
+    mov &23, &0 ; new len by _determine_error!   _fault__text_buf_len
+    mov &24, _fault__text_buf
+    div &16, 2
+    div &0, 2
+    sub &16, &0
+    mov &25, &16
+    div &17, 2
+    mov &26, &17
+    mov &17, 10
+    call _write_text_x
+    call _display
+    exit &std_error_r
+_determine_error:
+    mov &0, 23 ; 23 byte for the std text: CPU occured exception:
+    jne &std_error_r, 1, +4
+    buf %std_caller_save+23, "Unkown Exception"
+    add &0, 16 ; 16 byte for the new buf
+    ret
+    jne &std_error_r, 2, +4
+    buf %std_caller_save+23, "Interrupted"
+    add &0, 11 ; 11 byte for the new buf
+    ret
+    jne &std_error_r, 3, +4
+    buf %std_caller_save+23, "Memory Overflow"
+    add &0, 15 ; 15 byte for the new buf
+    ret
+    jne &std_error_r, 4, +4
+    buf %std_caller_save+23, "Register Overflow"
+    add &0, 17 ; 17 byte for the new buf
+    ret
+    jne &std_error_r, 5, +4
+    buf %std_caller_save+23, "Clobber fault"
+    add &0, 13 ; 13 byte for the new buf
+    ret
+    jne &std_error_r, 6, +4
+    buf %std_caller_save+23, "Unexpected Range"
+    add &0, 16 ; 16 byte for the new buf
+    ret
+    jne &std_error_r, 7, +4
+    buf %std_caller_save+23, "Segment Overflow"
+    add &0, 16 ; 16 byte for the new buf
+    ret
+    jne &std_error_r, 8, +4
+    buf %std_caller_save+23, "Unspecified Error"
+    add &0, 17 ; 17 byte for the new buf
+    ret
+    ; else
+    buf %std_caller_save+23, "_fault called"
+    add &0, 13 ; 13 byte for the new buf
+    ret
+
+
+_exit:
+    exit &std_error_r
+
+_end:
+;; exit runtime by register &15 ;;
+    exit &15
+
+
+_push:
+    mov &0, 0
+    mov &0, &std_caller_len
+    add &0, std_caller_save
+    mov %&0, &15
+    inc &std_caller_len
+    ret
+_pop:
+    dec &std_caller_len
+    mov &0, 0
+    mov &0, &std_caller_len
+    add &0, std_caller_save
+    mov &19, %&0
+    ret
+
+
